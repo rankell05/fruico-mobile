@@ -11,13 +11,15 @@ import {
   Snowflake,
   ChevronDown,
   Layers,
-  Tag
+  Tag,
+  User,
+  ShieldCheck
 } from 'lucide-react';
 import Logo from './Logo';
 import { setSearchQuery, setCategory, toggleDiscounted } from '../redux/filterSlice';
 import { CATEGORIES } from '../data/products';
 
-export default function Navbar({ onOpenCart, onOpenFavorites }) {
+export default function Navbar({ onOpenCart, onOpenFavorites, onOpenAuth, onOpenAdmin, currentUser }) {
   const dispatch = useDispatch();
   const cartItems = useSelector(state => state.cart.items);
   const favoriteIds = useSelector(state => state.favorites.items);
@@ -153,6 +155,59 @@ export default function Navbar({ onOpenCart, onOpenFavorites }) {
               )}
             </button>
 
+            {/* Utilisateur / Authentification (TP3) */}
+            <button
+              onClick={onOpenAuth}
+              className="action-icon-btn"
+              title={currentUser ? `Connecté : ${currentUser.name}` : "Connexion / Inscription"}
+              aria-label="Compte utilisateur"
+              style={{ position: 'relative' }}
+            >
+              <User size={21} className={currentUser ? "text-royal" : ""} />
+              {currentUser && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    bottom: '6px',
+                    right: '6px',
+                    width: '8px',
+                    height: '8px',
+                    borderRadius: '50%',
+                    backgroundColor: '#22c55e',
+                    border: '1.5px solid white'
+                  }}
+                  title="Session active"
+                />
+              )}
+            </button>
+
+            {/* Bouton Dashboard Administrateur (Rôle Admin) */}
+            {currentUser?.role === 'admin' && (
+              <button
+                onClick={onOpenAdmin}
+                className="action-icon-btn"
+                title="Tableau de bord Administrateur"
+                aria-label="Administration"
+                style={{
+                  background: 'linear-gradient(135deg, #091540 0%, #1b2cc1 100%)',
+                  color: '#ffffff',
+                  border: '1px solid #7692ff',
+                  borderRadius: '20px',
+                  padding: '6px 12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  boxShadow: '0 2px 6px rgba(9, 21, 64, 0.25)',
+                  cursor: 'pointer'
+                }}
+              >
+                <ShieldCheck size={17} color="#abd2fa" />
+                <span className="hide-mobile">Admin</span>
+              </button>
+            )}
+
             {/* Bouton Panier E-Commerce */}
             <button
               onClick={onOpenCart}
@@ -262,6 +317,19 @@ export default function Navbar({ onOpenCart, onOpenFavorites }) {
           <div className="container mobile-nav-content">
             <div className="mobile-rayons-header">Rayons de Surgelés :</div>
             <div className="mobile-rayons-grid">
+              {currentUser?.role === 'admin' && (
+                <button
+                  className="mobile-rayon-item"
+                  style={{ gridColumn: '1 / -1', background: '#091540', color: '#ffffff', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    if (onOpenAdmin) onOpenAdmin();
+                  }}
+                >
+                  <ShieldCheck size={18} color="#abd2fa" />
+                  <span>Tableau de Bord Administrateur</span>
+                </button>
+              )}
               {CATEGORIES.map(cat => (
                 <button
                   key={cat.id}

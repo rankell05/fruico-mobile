@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { PRODUCTS, CATEGORIES, PACKAGING_OPTIONS, ORIGIN_OPTIONS } from '../data/products';
 import ProductCard from './ProductCard';
@@ -24,7 +24,12 @@ import {
   Check
 } from 'lucide-react';
 
-export default function ProductCatalog({ onQuickView, onNotify }) {
+export default function ProductCatalog({ 
+  onQuickView, 
+  onNotify, 
+  products: productsProp, 
+  isBackendConnected: backendConnectedProp 
+}) {
   const dispatch = useDispatch();
   const { 
     category, 
@@ -41,9 +46,43 @@ export default function ProductCatalog({ onQuickView, onNotify }) {
   // État local pour le tiroir de filtres sur mobile/tablette
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
+  // État des produits (synchronisé avec l'API REST MongoDB ou repli local)
+  const [productsList, setProductsList] = useState(productsProp || PRODUCTS);
+  const [isBackendConnected, setIsBackendConnected] = useState(backendConnectedProp || false);
+
+  useEffect(() => {
+    if (productsProp && productsProp.length > 0) {
+      setProductsList(productsProp);
+      if (backendConnectedProp !== undefined) setIsBackendConnected(backendConnectedProp);
+      return;
+    }
+    let isMounted = true;
+    fetch('http://localhost:5000/api/products')
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (isMounted && Array.isArray(data) && data.length > 0) {
+          setProductsList(data);
+          setIsBackendConnected(true);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setProductsList(PRODUCTS);
+          setIsBackendConnected(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [productsProp, backendConnectedProp]);
+
   // Filtrage des produits selon tous les critères
   const filteredProducts = useMemo(() => {
-    return PRODUCTS.filter(item => {
+    return productsList.filter(item => {
       if (category !== 'all' && item.category !== category) return false;
 
       if (searchQuery.trim() !== '') {
@@ -71,7 +110,7 @@ export default function ProductCatalog({ onQuickView, onNotify }) {
       if (sortBy === 'name') return a.name.localeCompare(b.name);
       return 0;
     });
-  }, [category, searchQuery, sortBy, maxPrice, packaging, origin, onlyOrganic, onlyDiscounted, onlyInStock]);
+  }, [productsList, category, searchQuery, sortBy, maxPrice, packaging, origin, onlyOrganic, onlyDiscounted, onlyInStock]);
 
   const activeCategoryObj = CATEGORIES.find(c => c.id === category) || CATEGORIES[0];
 
@@ -223,19 +262,40 @@ export default function ProductCatalog({ onQuickView, onNotify }) {
   return (
     <section className="catalog-main-section" id="catalogue-section">
       <div className="container">
-        {/* Fil d'Ariane */}
-        <div className="fruico-breadcrumb">
-          <a href="#" onClick={() => dispatch(resetFilters())}>Accueil</a>
-          <span className="breadcrumb-dot">/</span>
-          <span>Fruits Surgelés</span>
-          <span className="breadcrumb-dot">/</span>
-          <span className="breadcrumb-active">{activeCategoryObj.label}</span>
-          {searchQuery && (
-            <>
-              <span className="breadcrumb-dot">/</span>
-              <span className="breadcrumb-search">« {searchQuery} »</span>
-            </>
-          )}
+        {/* Fil d'Ariane & Statut API Backend */}
+        <div className="fruico-breadcrumb" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <div>
+            <a href="#" onClick={() => dispatch(resetFilters())}>Accueil</a>
+            <span className="breadcrumb-dot">/</span>
+            <span>Fruits Surgelés</span>
+            <span className="breadcrumb-dot">/</span>
+            <span className="breadcrumb-active">{activeCategoryObj.label}</span>
+            {searchQuery && (
+              <>
+                <span className="breadcrumb-dot">/</span>
+                <span className="breadcrumb-search">« {searchQuery} »</span>
+              </>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem' }}>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                padding: '3px 10px',
+                borderRadius: '999px',
+                background: isBackendConnected ? 'rgba(34, 197, 94, 0.12)' : 'rgba(234, 179, 8, 0.12)',
+                color: isBackendConnected ? '#15803d' : '#a16207',
+                border: `1px solid ${isBackendConnected ? '#86efac' : '#fde047'}`,
+                fontWeight: 600
+              }}
+              title={isBackendConnected ? 'Connecté à l\'API REST Express & MongoDB' : 'Mode local réactif (démarrez le backend pour synchroniser)'}
+            >
+              <span style={{ fontSize: '8px' }}>{isBackendConnected ? '🟢' : '🟡'}</span>
+              <span>{isBackendConnected ? `API REST MongoDB (${productsList.length} fruits)` : 'Mode Local'}</span>
+            </span>
+          </div>
         </div>
 
         {/* Barre de contrôle Mobile : Bouton Filtres & Tri */}

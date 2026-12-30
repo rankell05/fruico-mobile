@@ -15,6 +15,7 @@ import {
 import confetti from 'canvas-confetti';
 import { clearCart } from '../redux/cartSlice';
 import { WILAYAS_ALGERIE, FREE_SHIPPING_THRESHOLD } from '../data/products';
+import { orderAPI } from '../services/api';
 
 export default function CheckoutModal({ isOpen, onClose }) {
   const dispatch = useDispatch();
@@ -57,6 +58,40 @@ export default function CheckoutModal({ isOpen, onClose }) {
     const newRef = `FRU-DZ-${randomNum}`;
     setOrderRef(newRef);
     setIsSubmitted(true);
+
+    // Envoi de la commande à l'API REST MongoDB
+    const orderPayload = {
+      orderRef: newRef,
+      customer: {
+        fullName: formData.fullName,
+        phone: formData.phone,
+        wilayaCode: formData.wilayaCode,
+        wilayaName: selectedWilaya?.name || 'Alger',
+        address: formData.address,
+        deliveryNotes: formData.deliveryNotes
+      },
+      items: items.map(item => ({
+        productId: String(item.id || item._id),
+        name: item.name,
+        price: item.price,
+        quantity: item.quantity,
+        imageUrl: item.imageUrl || item.image
+      })),
+      subtotal,
+      shippingFee,
+      discountAmount,
+      totalAmount: finalTotal
+    };
+
+    // Sauvegarde en base de données MongoDB (et sauvegarde de secours locale)
+    orderAPI.create(orderPayload).catch(err => {
+      console.warn('Sauvegarde de secours locale (backend indisponible):', err.message);
+    });
+    try {
+      localStorage.setItem('fruico_last_order', JSON.stringify(orderPayload));
+    } catch {
+      /* ignore */
+    }
 
     // Animation de confettis festifs
     try {

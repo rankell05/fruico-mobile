@@ -73,7 +73,15 @@ export default function ProductModal({ product, onClose, onNotify }) {
           {/* Colonne Gauche : Photo réelle du fruit surgelé */}
           <div className="modal-image-column">
             <div className="modal-photo-container">
-              <img src={product.image} alt={product.name} className="modal-main-fruit-img" />
+              <img 
+                src={product.image || product.imageUrl || '/images/products/fraises.jpg'} 
+                alt={product.name} 
+                className="modal-main-fruit-img" 
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = '/images/products/fraises.jpg';
+                }}
+              />
               <div className="modal-temp-guarantee">
                 <Snowflake size={14} className="text-cyan" />
                 <span>Chaîne du froid certifiée {product.temperature}</span>

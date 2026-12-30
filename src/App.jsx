@@ -8,17 +8,58 @@ import ProductModal from './components/ProductModal';
 import CartDrawer from './components/CartDrawer';
 import CheckoutModal from './components/CheckoutModal';
 import FavoritesModal from './components/FavoritesModal';
+import AuthModal from './components/AuthModal';
+import AdminDashboard from './components/AdminDashboard';
 import ToastNotification from './components/ToastNotification';
 import Footer from './components/Footer';
+import { PRODUCTS } from './data/products';
 import './App.css';
 
 export default function App() {
   const darkMode = useSelector(state => state.theme.darkMode);
 
+  // État partagé des produits (MongoDB / Local)
+  const [productsList, setProductsList] = useState(PRODUCTS);
+  const [isBackendConnected, setIsBackendConnected] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    fetch('http://localhost:5000/api/products')
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (isMounted && Array.isArray(data) && data.length > 0) {
+          setProductsList(data);
+          setIsBackendConnected(true);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setProductsList(PRODUCTS);
+          setIsBackendConnected(false);
+        }
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   // États locaux de l'interface (modales et tiroirs)
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isFavoritesOpen, setIsFavoritesOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('fruico_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -52,6 +93,9 @@ export default function App() {
       <Navbar 
         onOpenCart={() => setIsCartOpen(true)}
         onOpenFavorites={() => setIsFavoritesOpen(true)}
+        onOpenAuth={() => setIsAuthOpen(true)}
+        onOpenAdmin={() => setIsAdminOpen(true)}
+        currentUser={currentUser}
       />
 
       <main className="main-content">
@@ -63,6 +107,8 @@ export default function App() {
 
         {/* Catalogue complet avec recherche, filtres et tri */}
         <ProductCatalog 
+          products={productsList}
+          isBackendConnected={isBackendConnected}
           onQuickView={(product) => setQuickViewProduct(product)}
           onNotify={triggerToast}
         />
@@ -98,6 +144,28 @@ export default function App() {
       <FavoritesModal 
         isOpen={isFavoritesOpen}
         onClose={() => setIsFavoritesOpen(false)}
+        onNotify={triggerToast}
+        products={productsList}
+      />
+
+      {/* Modal Authentification Client (TP 3 - JWT / Node.js) */}
+      <AuthModal
+        isOpen={isAuthOpen}
+        onClose={() => setIsAuthOpen(false)}
+        currentUser={currentUser}
+        onAuthSuccess={(user) => setCurrentUser(user)}
+        onLogout={() => setCurrentUser(null)}
+        onOpenAdmin={() => setIsAdminOpen(true)}
+        onNotify={triggerToast}
+      />
+
+      {/* Modal Dashboard Administrateur (Gestion Produits, Commandes, Utilisateurs) */}
+      <AdminDashboard
+        isOpen={isAdminOpen}
+        onClose={() => setIsAdminOpen(false)}
+        currentUser={currentUser}
+        productsList={productsList}
+        onProductsUpdate={(updatedProds) => setProductsList(updatedProds)}
         onNotify={triggerToast}
       />
 

@@ -119,7 +119,15 @@ export default function CartDrawer({ isOpen, onClose, onProceedToCheckout, onNot
                 const itemTotal = item.price * item.quantity;
                 return (
                   <div key={item.id} className="cart-single-item-card">
-                    <img src={item.image} alt={item.name} className="cart-product-thumb" />
+                    <img 
+                      src={item.image || item.imageUrl || '/images/products/fraises.jpg'} 
+                      alt={item.name} 
+                      className="cart-product-thumb" 
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = '/images/products/fraises.jpg';
+                      }}
+                    />
 
                     <div className="cart-product-details">
                       <div className="cart-product-header">

@@ -17,10 +17,14 @@ export default function ProductCard({ product, onQuickView, onNotify }) {
   const favoriteIds = useSelector(state => state.favorites.items);
   const cartItems = useSelector(state => state.cart.items);
 
-  const isFavorite = favoriteIds.includes(product.id);
+  const prodId = product.id || product._id;
+  const isFavorite = favoriteIds.includes(prodId) || 
+                     favoriteIds.includes(product.id) || 
+                     favoriteIds.includes(product._id) ||
+                     favoriteIds.includes(String(prodId));
   
   // Vérifier la présence dans le panier
-  const cartItem = cartItems.find(item => item.id === product.id);
+  const cartItem = cartItems.find(item => item.id === prodId || item.id === product.id || item.id === product._id);
   const quantityInCart = cartItem ? cartItem.quantity : 0;
 
   const handleAddToCart = (e) => {
@@ -33,22 +37,22 @@ export default function ProductCard({ product, onQuickView, onNotify }) {
 
   const handleIncrease = (e) => {
     e.stopPropagation();
-    dispatch(updateQuantity({ id: product.id, quantity: quantityInCart + 1 }));
+    dispatch(updateQuantity({ id: prodId, quantity: quantityInCart + 1 }));
   };
 
   const handleDecrease = (e) => {
     e.stopPropagation();
     if (quantityInCart === 1) {
-      dispatch(removeFromCart(product.id));
+      dispatch(removeFromCart(prodId));
       if (onNotify) onNotify(`Article retiré du panier`);
     } else {
-      dispatch(updateQuantity({ id: product.id, quantity: quantityInCart - 1 }));
+      dispatch(updateQuantity({ id: prodId, quantity: quantityInCart - 1 }));
     }
   };
 
   const handleToggleFavorite = (e) => {
     e.stopPropagation();
-    dispatch(toggleFavorite(product.id));
+    dispatch(toggleFavorite(prodId));
     if (onNotify) {
       onNotify(isFavorite ? `Retiré des favoris` : `❤️ Ajouté aux favoris !`);
     }
@@ -82,10 +86,14 @@ export default function ProductCard({ product, onQuickView, onNotify }) {
       {/* Image du fruit avec aperçu rapide au clic */}
       <div className="card-image-wrapper" onClick={() => onQuickView(product)}>
         <img 
-          src={product.image} 
+          src={product.image || product.imageUrl || '/images/products/fraises.jpg'} 
           alt={product.name} 
           className="card-fruit-img"
           loading="lazy"
+          onError={(e) => {
+            e.currentTarget.onerror = null;
+            e.currentTarget.src = '/images/products/fraises.jpg';
+          }}
         />
 
         <div className="card-frost-chip">
