@@ -21,7 +21,7 @@ export const connectDB = async () => {
     console.log(`[MongoDB] Connecting to: ${uri.replace(/\/\/[^:]+:[^@]+@/, '//***:***@')}`);
 
     const conn = await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 2500
+      serverSelectionTimeoutMS: 10000
     });
 
     console.log(`[MongoDB] Connected successfully: ${conn.connection.host}/${conn.connection.name}`);

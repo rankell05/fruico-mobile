@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme/theme';
 import { CATEGORIES, formatDZD } from '../constants/catalog';
 import { resolveProductImage } from '../utils/productImages';
@@ -151,7 +151,8 @@ export default function AdminProductsScreen() {
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.8,
+        quality: 0.7,
+        base64: true,
       });
 
       if (result.canceled || !result.assets || result.assets.length === 0) {
@@ -161,31 +162,26 @@ export default function AdminProductsScreen() {
       setPickingImage(true);
       const asset = result.assets[0];
 
-      // Resize & compress so base64 fits cleanly inside Express's default 100KB JSON body limit
-      const ctx = ImageManipulator.manipulate(asset.uri);
-      ctx.resize({ width: 420 });
-      const rendered = await ctx.renderAsync();
-      let saved = await rendered.saveAsync({
-        compress: 0.6,
-        format: SaveFormat.JPEG,
-        base64: true,
-      });
+      try {
+        const saved = await manipulateAsync(
+          asset.uri,
+          [{ resize: { width: 480 } }],
+          { compress: 0.65, format: SaveFormat.JPEG, base64: true }
+        );
 
-      if (saved.base64 && saved.base64.length > 85000) {
-        const smallCtx = ImageManipulator.manipulate(asset.uri);
-        smallCtx.resize({ width: 280 });
-        const smallRendered = await smallCtx.renderAsync();
-        saved = await smallRendered.saveAsync({
-          compress: 0.4,
-          format: SaveFormat.JPEG,
-          base64: true,
-        });
-      }
-
-      if (saved.base64) {
-        setImageUrl(`data:image/jpeg;base64,${saved.base64}`);
-      } else {
-        setImageUrl(saved.uri || asset.uri);
+        if (saved?.base64) {
+          setImageUrl(`data:image/jpeg;base64,${saved.base64}`);
+        } else if (asset.base64) {
+          setImageUrl(`data:image/jpeg;base64,${asset.base64}`);
+        } else {
+          setFormError("Impossible de convertir l'image sélectionnée.");
+        }
+      } catch {
+        if (asset.base64) {
+          setImageUrl(`data:image/jpeg;base64,${asset.base64}`);
+        } else {
+          setFormError("Impossible de traiter l'image sélectionnée.");
+        }
       }
     } catch (err) {
       setFormError(err.message || "Impossible d'importer l'image.");
@@ -219,7 +215,11 @@ export default function AdminProductsScreen() {
         await productAPI.create(payload);
       }
       setModalOpen(false);
-      dispatch(fetchProducts());
+      await dispatch(fetchProducts());
+      Alert.alert(
+        'Succès',
+        editing ? 'Produit mis à jour avec succès.' : 'Produit ajouté avec succès.'
+      );
     } catch (err) {
       setFormError(err.message || 'Erreur lors de la sauvegarde.');
     } finally {
