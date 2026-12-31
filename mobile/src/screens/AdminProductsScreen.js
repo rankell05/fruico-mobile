@@ -12,6 +12,8 @@ import {
   Alert,
   ActivityIndicator,
   RefreshControl,
+  Keyboard,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
@@ -63,6 +65,27 @@ export default function AdminProductsScreen() {
   const [imageUrl, setImageUrl] = useState('');
   const [pickingImage, setPickingImage] = useState(false);
   const [description, setDescription] = useState('');
+  const [calories, setCalories] = useState('');
+  const [vitamineC, setVitamineC] = useState('');
+  const [sucre, setSucre] = useState('');
+  const [fibres, setFibres] = useState('');
+  const [prepTip, setPrepTip] = useState('');
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const onShow = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e?.endCoordinates?.height || 0);
+    });
+    const onHide = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      onShow.remove();
+      onHide.remove();
+    };
+  }, []);
 
   const loadAdminData = useCallback(async () => {
     setLoadingData(true);
@@ -120,6 +143,11 @@ export default function AdminProductsScreen() {
     setStock('25');
     setImageUrl('');
     setDescription('');
+    setCalories('');
+    setVitamineC('');
+    setSucre('');
+    setFibres('');
+    setPrepTip('');
     setFormError('');
     setModalOpen(true);
   };
@@ -132,6 +160,11 @@ export default function AdminProductsScreen() {
     setStock(String(item.stock ?? item.stockCount ?? 10));
     setImageUrl(item.imageUrl || item.image || '');
     setDescription(item.description || '');
+    setCalories(item.nutrition?.calories || '');
+    setVitamineC(item.nutrition?.vitamineC || '');
+    setSucre(item.nutrition?.sucre || '');
+    setFibres(item.nutrition?.fibres || '');
+    setPrepTip(item.prepTip || '');
     setFormError('');
     setModalOpen(true);
   };
@@ -206,6 +239,13 @@ export default function AdminProductsScreen() {
       stock: Number(stock) || 0,
       description: description.trim(),
       imageUrl: imageUrl.trim(),
+      nutrition: {
+        calories: calories.trim(),
+        vitamineC: vitamineC.trim(),
+        sucre: sucre.trim(),
+        fibres: fibres.trim(),
+      },
+      prepTip: prepTip.trim(),
     };
 
     try {
@@ -536,6 +576,7 @@ export default function AdminProductsScreen() {
             <ScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: keyboardHeight + 16 }}
             >
               {formError ? <Text style={styles.errText}>{formError}</Text> : null}
 
@@ -622,6 +663,60 @@ export default function AdminProductsScreen() {
                 style={[styles.input, { height: 80, textAlignVertical: 'top', paddingTop: 10 }]}
                 value={description}
                 onChangeText={setDescription}
+                multiline
+              />
+
+              <Text style={styles.sectionSubLabel}>Valeurs nutritionnelles (pour 100g)</Text>
+              <View style={styles.nutriGrid}>
+                <View style={styles.nutriCol}>
+                  <Text style={styles.subFieldLabel}>Énergie</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Ex: 32 kcal / 100g"
+                    placeholderTextColor={COLORS.textLight}
+                    value={calories}
+                    onChangeText={setCalories}
+                  />
+                </View>
+                <View style={styles.nutriCol}>
+                  <Text style={styles.subFieldLabel}>Vitamine C</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Ex: 58.8 mg"
+                    placeholderTextColor={COLORS.textLight}
+                    value={vitamineC}
+                    onChangeText={setVitamineC}
+                  />
+                </View>
+                <View style={styles.nutriCol}>
+                  <Text style={styles.subFieldLabel}>Sucres</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Ex: 4.9 g naturel"
+                    placeholderTextColor={COLORS.textLight}
+                    value={sucre}
+                    onChangeText={setSucre}
+                  />
+                </View>
+                <View style={styles.nutriCol}>
+                  <Text style={styles.subFieldLabel}>Fibres</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Ex: 2.0 g"
+                    placeholderTextColor={COLORS.textLight}
+                    value={fibres}
+                    onChangeText={setFibres}
+                  />
+                </View>
+              </View>
+
+              <Text style={styles.label}>Conseil de préparation</Text>
+              <TextInput
+                style={[styles.input, { height: 76, textAlignVertical: 'top', paddingTop: 10 }]}
+                placeholder="Ex: Utilisez-les directement congelées pour vos smoothies..."
+                placeholderTextColor={COLORS.textLight}
+                value={prepTip}
+                onChangeText={setPrepTip}
                 multiline
               />
 
@@ -837,6 +932,27 @@ const styles = StyleSheet.create({
   sheetTitle: { fontSize: 17, fontWeight: '800', color: COLORS.textDark },
   errText: { color: COLORS.red, fontSize: 13, fontWeight: '600', marginBottom: 8 },
   label: { fontSize: 13, fontWeight: '700', color: COLORS.textBody, marginTop: 10, marginBottom: 4 },
+  sectionSubLabel: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: COLORS.textDark,
+    marginTop: 14,
+    marginBottom: 6,
+  },
+  nutriGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  nutriCol: {
+    width: '48.5%',
+  },
+  subFieldLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.textMuted,
+    marginBottom: 3,
+  },
   input: {
     borderWidth: 1,
     borderColor: COLORS.border,
