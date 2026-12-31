@@ -20,7 +20,7 @@
     "rest-api",
     "ensta"
   ],
-  "author": "KELLAKH Ranyme",
+  "author": "Fruico Team",
   "license": "ISC",
   "dependencies": {
     "bcryptjs": "^2.4.3",

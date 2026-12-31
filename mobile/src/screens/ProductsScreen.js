@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useScrollToTop } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme/theme';
@@ -29,6 +30,8 @@ import ErrorBanner from '../components/ErrorBanner';
 
 export default function ProductsScreen({ navigation }) {
   const dispatch = useDispatch();
+  const listRef = useRef(null);
+  useScrollToTop(listRef);
   const { items, loading, refreshing, error, isBackendConnected } = useSelector(
     (state) => state.products
   );
@@ -272,11 +275,13 @@ export default function ProductsScreen({ navigation }) {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           data={filteredProducts}
           keyExtractor={(item) => String(item.id || item._id)}
           renderItem={renderProduct}
           numColumns={2}
           contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl

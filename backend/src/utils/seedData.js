@@ -1,8 +1,8 @@
 export const sampleUsers = [
   {
-    name: 'Ranyme Kellakh',
-    email: 'ranyme.kellakh@ensta.dz',
-    password: 'Password123!',
+    name: 'Admin Fruico',
+    email: 'admin@fruico.dz',
+    password: 'admin',
     role: 'admin'
   },
   {

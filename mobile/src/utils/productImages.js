@@ -18,25 +18,6 @@ const PRODUCT_IMAGE_MAP = {
   '/images/products/smoothie-vert.jpg': require('../../assets/images/products/smoothie-vert.jpg'),
 };
 
-export const AVAILABLE_IMAGE_OPTIONS = [
-  { label: 'Fraises de la Mitidja', value: '/images/products/fraises.jpg' },
-  { label: 'Framboises Sauvages', value: '/images/products/framboises.jpg' },
-  { label: 'Myrtilles d\'Altitude', value: '/images/products/myrtilles.jpg' },
-  { label: 'Mûres Sauvages', value: '/images/products/mures.jpg' },
-  { label: 'Cerises Noires', value: '/images/products/cerises.jpg' },
-  { label: 'Mangue Alphonso', value: '/images/products/mangue.jpg' },
-  { label: 'Ananas Victoria', value: '/images/products/ananas.jpg' },
-  { label: 'Fruit de la Passion', value: '/images/products/passion.jpg' },
-  { label: 'Papaye Tropicale', value: '/images/products/papaye.jpg' },
-  { label: 'Kiwi en Tranches', value: '/images/products/kiwi.jpg' },
-  { label: 'Abricots de Batna', value: '/images/products/abricots.jpg' },
-  { label: 'Pêches de Médéa', value: '/images/products/peches.jpg' },
-  { label: 'Canneberges', value: '/images/products/canneberges.jpg' },
-  { label: 'Trio Fruits Rouges', value: '/images/products/fruits-mix.jpg' },
-  { label: 'Smoothie Tropical', value: '/images/products/smoothie-tropical.jpg' },
-  { label: 'Smoothie Vert Détox', value: '/images/products/smoothie-vert.jpg' },
-];
-
 export function resolveProductImage(imagePath) {
   if (typeof imagePath === 'string') {
     const trimmed = imagePath.trim();
@@ -51,7 +32,13 @@ export function resolveProductImage(imagePath) {
       return PRODUCT_IMAGE_MAP[withLeadingSlash];
     }
 
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    if (
+      trimmed.startsWith('http://') ||
+      trimmed.startsWith('https://') ||
+      trimmed.startsWith('data:image/') ||
+      trimmed.startsWith('file://') ||
+      trimmed.startsWith('content://')
+    ) {
       return { uri: trimmed };
     }
   }

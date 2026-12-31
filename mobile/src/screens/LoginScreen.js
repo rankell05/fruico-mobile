@@ -59,10 +59,10 @@ export default function LoginScreen({ onSuccess }) {
     }
   };
 
-  const fillDemoAccount = (demoEmail, demoPassword) => {
+  const fillTestAccount = (testEmail, testPassword) => {
     setIsRegister(false);
-    setEmail(demoEmail);
-    setPassword(demoPassword);
+    setEmail(testEmail);
+    setPassword(testPassword);
     setLocalError('');
     dispatch(clearAuthError());
   };
@@ -87,7 +87,9 @@ export default function LoginScreen({ onSuccess }) {
             {isRegister ? 'Créer un compte FRUICO' : 'Connexion FRUICO'}
           </Text>
           <Text style={styles.heroSubtitle}>
-            Authentification JWT sécurisée avec votre backend Node.js / Express & MongoDB
+            {isRegister
+              ? 'Créez votre compte pour commander et suivre vos livraisons.'
+              : 'Connectez-vous pour retrouver votre panier et vos commandes.'}
           </Text>
         </View>
 
@@ -126,7 +128,7 @@ export default function LoginScreen({ onSuccess }) {
                 <Ionicons name="person-outline" size={18} color={COLORS.textMuted} />
                 <TextInput
                   style={styles.input}
-                  placeholder="Ex: Ranyme Kellakh"
+                  placeholder="Ex: Sara Benali"
                   placeholderTextColor={COLORS.textLight}
                   value={name}
                   onChangeText={setName}
@@ -140,7 +142,7 @@ export default function LoginScreen({ onSuccess }) {
             <Ionicons name="mail-outline" size={18} color={COLORS.textMuted} />
             <TextInput
               style={styles.input}
-              placeholder="exemple@ensta.dz"
+              placeholder="exemple@fruico.dz"
               placeholderTextColor={COLORS.textLight}
               autoCapitalize="none"
               keyboardType="email-address"
@@ -184,27 +186,26 @@ export default function LoginScreen({ onSuccess }) {
                   color={COLORS.white}
                 />
                 <Text style={styles.submitText}>
-                  {isRegister ? 'Créer mon compte' : 'Connexion JWT'}
+                  {isRegister ? 'Créer mon compte' : 'Se connecter'}
                 </Text>
               </>
             )}
           </TouchableOpacity>
 
-          {/* Quick Test Accounts */}
           <View style={styles.demoSection}>
-            <Text style={styles.demoTitle}>Comptes de test (MongoDB Seed) :</Text>
+            <Text style={styles.demoTitle}>Comptes de test :</Text>
             <View style={styles.demoRow}>
               <TouchableOpacity
                 style={styles.demoBtn}
-                onPress={() => fillDemoAccount('client@fruico.dz', 'Password123!')}
+                onPress={() => fillTestAccount('client@fruico.dz', 'Password123!')}
               >
-                <Text style={styles.demoBtnText}>Client Démo</Text>
+                <Text style={styles.demoBtnText}>Client</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.demoBtn}
-                onPress={() => fillDemoAccount('ranyme.kellakh@ensta.dz', 'Password123!')}
+                onPress={() => fillTestAccount('admin@fruico.dz', 'admin')}
               >
-                <Text style={styles.demoBtnText}>Admin ENSTA</Text>
+                <Text style={styles.demoBtnText}>Admin</Text>
               </TouchableOpacity>
             </View>
           </View>

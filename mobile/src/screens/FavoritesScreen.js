@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useScrollToTop } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADIUS, SPACING } from '../theme/theme';
@@ -16,6 +17,8 @@ import ProductCard from '../components/ProductCard';
 
 export default function FavoritesScreen({ navigation }) {
   const dispatch = useDispatch();
+  const listRef = useRef(null);
+  useScrollToTop(listRef);
   const products = useSelector((state) => state.products.items);
   const favoriteIds = useSelector((state) => state.favorites.items);
 
@@ -49,6 +52,7 @@ export default function FavoritesScreen({ navigation }) {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           data={favoriteProducts}
           keyExtractor={(item) => String(item.id || item._id)}
           numColumns={2}
@@ -61,10 +65,7 @@ export default function FavoritesScreen({ navigation }) {
                   product={item}
                   isFavorite
                   onPress={() =>
-                    navigation.navigate('ProduitsTab', {
-                      screen: 'ProductDetails',
-                      params: { product: item },
-                    })
+                    navigation.navigate('ProductDetails', { product: item })
                   }
                   onAddToCart={() => dispatch(addToCart({ product: item, quantity: 1 }))}
                   onToggleFavorite={() => dispatch(toggleFavorite(id))}

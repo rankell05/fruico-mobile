@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "fruico-tp3-collection-2026",
     "name": "FRUICO - E-Commerce REST API (ENSTA TD-TP 3)",
-    "description": "Comprehensive Postman test collection for Fruico E-Commerce REST API.\nStudent: KELLAKH Ranyme\nModule: WAMD - Semester 1 (2026)\nENSTA - Higher National School of Advanced Technologies",
+    "description": "Comprehensive Postman test collection for Fruico E-Commerce REST API.\nStudent: ENSTA WAMD Student\nModule: WAMD - Semester 1 (2026)\nENSTA - Higher National School of Advanced Technologies",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -40,7 +40,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Ranyme Kellakh\",\n  \"email\": \"ranyme.kellakh@ensta.dz\",\n  \"password\": \"Password123!\"\n}"
+              "raw": "{\n  \"name\": \"Test User\",\n  \"email\": \"test.user@fruico.dz\",\n  \"password\": \"Password123!\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/register",
@@ -79,7 +79,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Duplicate User\",\n  \"email\": \"ranyme.kellakh@ensta.dz\",\n  \"password\": \"AnotherPass123!\"\n}"
+              "raw": "{\n  \"name\": \"Duplicate User\",\n  \"email\": \"test.user@fruico.dz\",\n  \"password\": \"AnotherPass123!\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/register",
@@ -119,7 +119,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"ranyme.kellakh@ensta.dz\",\n  \"password\": \"Password123!\"\n}"
+              "raw": "{\n  \"email\": \"test.user@fruico.dz\",\n  \"password\": \"Password123!\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/login",
@@ -154,7 +154,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"ranyme.kellakh@ensta.dz\",\n  \"password\": \"WrongPassword!\"\n}"
+              "raw": "{\n  \"email\": \"test.user@fruico.dz\",\n  \"password\": \"WrongPassword!\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/login",

@@ -61,8 +61,8 @@ export const seedDatabase = async () => {
     console.log('✅ DATABASE SEEDING COMPLETED SUCCESSFULLY');
     console.log('=========================================');
     console.log('Default Admin Account:');
-    console.log('  Email: ranyme.kellakh@ensta.dz');
-    console.log('  Password: Password123!');
+    console.log('  Email: admin@fruico.dz');
+    console.log('  Password: admin');
     console.log('Default Customer Account:');
     console.log('  Email: client@fruico.dz');
     console.log('  Password: Password123!');

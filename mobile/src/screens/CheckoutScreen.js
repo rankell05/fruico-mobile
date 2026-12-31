@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,8 +9,10 @@ import {
   FlatList,
   StyleSheet,
   ActivityIndicator,
+  Keyboard,
+  Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADIUS, SPACING } from '../theme/theme';
@@ -21,9 +23,16 @@ import {
 } from '../constants/catalog';
 import { orderAPI } from '../api/services';
 import { clearCart } from '../store/cartSlice';
+import { saveUserOrderRecord } from '../utils/userOrdersStorage';
 
 export default function CheckoutScreen({ navigation }) {
   const dispatch = useDispatch();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef(null);
+  const phoneRef = useRef(null);
+  const addressRef = useRef(null);
+  const notesRef = useRef(null);
+
   const { items, discountPercent } = useSelector((state) => state.cart);
   const { user } = useSelector((state) => state.auth);
 
@@ -34,9 +43,27 @@ export default function CheckoutScreen({ navigation }) {
   const [deliveryNotes, setDeliveryNotes] = useState('');
   const [wilayaModalVisible, setWilayaModalVisible] = useState(false);
 
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const onShow = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e?.endCoordinates?.height || 0);
+    });
+    const onHide = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      onShow.remove();
+      onHide.remove();
+    };
+  }, []);
 
   const selectedWilaya =
     WILAYAS_ALGERIE.find((w) => w.code === wilayaCode) || WILAYAS_ALGERIE[0];
@@ -48,9 +75,11 @@ export default function CheckoutScreen({ navigation }) {
   const totalAmount = Math.max(0, subtotal - discountAmount + shippingFee);
 
   const handleSubmit = async () => {
+    Keyboard.dismiss();
     setErrorMsg('');
     if (!fullName.trim() || !phone.trim() || !address.trim()) {
       setErrorMsg('Veuillez renseigner votre nom complet, téléphone et adresse.');
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
 
@@ -81,10 +110,14 @@ export default function CheckoutScreen({ navigation }) {
 
     try {
       const response = await orderAPI.create(payload);
+      const savedOrder = response?.order || payload;
+      const userId = user ? String(user.id || user._id || user.email) : null;
+      await saveUserOrderRecord(userId, savedOrder);
       dispatch(clearCart());
-      setConfirmedOrder(response?.order || payload);
+      setConfirmedOrder(savedOrder);
     } catch (err) {
       setErrorMsg(err.message || 'Impossible de valider la commande.');
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
     } finally {
       setSubmitting(false);
     }
@@ -92,7 +125,7 @@ export default function CheckoutScreen({ navigation }) {
 
   if (confirmedOrder) {
     return (
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+      <View style={[styles.container, { paddingBottom: insets.bottom }]}>
         <View style={styles.confirmBox}>
           <View style={styles.confirmIcon}>
             <Ionicons name="checkmark-circle" size={64} color={COLORS.green} />
@@ -100,7 +133,7 @@ export default function CheckoutScreen({ navigation }) {
           <Text style={styles.confirmTitle}>Commande confirmée !</Text>
           <Text style={styles.confirmRef}>Référence : {confirmedOrder.orderRef}</Text>
           <Text style={styles.confirmDesc}>
-            Votre commande est enregistrée dans MongoDB. Paiement à la livraison en camion frigorifique -18°C ({selectedWilaya.delay}).
+            Votre commande est bien enregistrée. Paiement à la livraison en camion frigorifique -18°C ({selectedWilaya.delay}).
           </Text>
 
           <View style={styles.confirmSummary}>
@@ -111,22 +144,31 @@ export default function CheckoutScreen({ navigation }) {
 
           <TouchableOpacity
             style={styles.doneBtn}
-            onPress={() => {
-              navigation.popToTop();
-              navigation.navigate('ProduitsTab');
-            }}
+            onPress={() =>
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'MainTabs', params: { screen: 'ProduitsTab' } }],
+              })
+            }
           >
             <Text style={styles.doneBtnText}>Retour au catalogue</Text>
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+    <View style={styles.container}>
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        ref={scrollRef}
+        style={styles.container}
+        contentContainerStyle={[
+          styles.scroll,
+          { paddingBottom: 36 + insets.bottom + keyboardHeight },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.sectionTitle}>Coordonnées de livraison</Text>
@@ -141,26 +183,34 @@ export default function CheckoutScreen({ navigation }) {
         <Text style={styles.label}>Nom complet *</Text>
         <TextInput
           style={styles.input}
-          placeholder="Ex: Ranyme Kellakh"
+          placeholder="Ex: Sara Benali"
           placeholderTextColor={COLORS.textLight}
           value={fullName}
           onChangeText={setFullName}
+          returnKeyType="next"
+          onSubmitEditing={() => phoneRef.current?.focus()}
         />
 
         <Text style={styles.label}>Numéro de téléphone *</Text>
         <TextInput
+          ref={phoneRef}
           style={styles.input}
           placeholder="Ex: 0550 12 34 56"
           placeholderTextColor={COLORS.textLight}
           keyboardType="phone-pad"
           value={phone}
           onChangeText={setPhone}
+          returnKeyType="next"
+          onSubmitEditing={() => addressRef.current?.focus()}
         />
 
         <Text style={styles.label}>Wilaya de livraison *</Text>
         <TouchableOpacity
           style={styles.selectBtn}
-          onPress={() => setWilayaModalVisible(true)}
+          onPress={() => {
+            Keyboard.dismiss();
+            setWilayaModalVisible(true);
+          }}
         >
           <View>
             <Text style={styles.selectText}>
@@ -176,15 +226,19 @@ export default function CheckoutScreen({ navigation }) {
 
         <Text style={styles.label}>Adresse précise *</Text>
         <TextInput
+          ref={addressRef}
           style={styles.input}
           placeholder="Rue, cité, bâtiment..."
           placeholderTextColor={COLORS.textLight}
           value={address}
           onChangeText={setAddress}
+          returnKeyType="next"
+          onSubmitEditing={() => notesRef.current?.focus()}
         />
 
         <Text style={styles.label}>Instructions (optionnel)</Text>
         <TextInput
+          ref={notesRef}
           style={[styles.input, styles.textArea]}
           placeholder="Code porte, disponibilités..."
           placeholderTextColor={COLORS.textLight}
@@ -246,7 +300,7 @@ export default function CheckoutScreen({ navigation }) {
         onRequestClose={() => setWilayaModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
+          <View style={[styles.modalSheet, { paddingBottom: Math.max(insets.bottom, SPACING.lg) }]}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Choisir une Wilaya</Text>
               <TouchableOpacity onPress={() => setWilayaModalVisible(false)}>
@@ -280,18 +334,18 @@ export default function CheckoutScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
+  container: {
     flex: 1,
     backgroundColor: COLORS.iceUltra,
   },
   scroll: {
     padding: SPACING.lg,
-    paddingBottom: 36,
+    flexGrow: 1,
   },
   sectionTitle: {
     fontSize: 18,

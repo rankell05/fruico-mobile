@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useScrollToTop } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme/theme';
@@ -24,6 +25,8 @@ import {
 
 export default function CartScreen({ navigation }) {
   const dispatch = useDispatch();
+  const listRef = useRef(null);
+  useScrollToTop(listRef);
   const { items, promoCode, discountPercent, promoError } = useSelector(
     (state) => state.cart
   );
@@ -89,9 +92,11 @@ export default function CartScreen({ navigation }) {
       </View>
 
       <FlatList
+        ref={listRef}
         data={items}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => {
           const thumbSource = resolveProductImage(item.imageUrl);

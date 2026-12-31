@@ -4,7 +4,7 @@
 > **Program:** SS / IA — First Semester 2026  
 > **Module:** WAMD (*Web and Mobile Development*)  
 > **Instructor:** Dr. S. SENHADJI  
-> **Student Name:** `KELLAKH Ranyme`
+> **Student Name:** `ENSTA WAMD Student`
 
 ---
 

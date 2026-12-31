@@ -5,7 +5,7 @@
 > **Spécialité :** SS / IA — Premier Semestre 2026  
 > **Module :** WAMD (*Web and Mobile Development*)  
 > **Enseignant :** Dr. S. SENHADJI  
-> **Étudiante :** `KELLAKH Ranyme`  
+> **Étudiante :** `ENSTA WAMD Student`  
 
 ---
 
@@ -30,7 +30,7 @@
 
 ## 1. Informations sur l'Étudiante & le Projet
 
-- **Nom & Prénom :** `KELLAKH Ranyme`
+- **Nom & Prénom :** `ENSTA WAMD Student`
 - **Établissement :** École Nationale Supérieure des Technologies Avancées (ENSTA)
 - **Projet :** **FRUICO DZ** (E-Commerce de Fruits Surgelés Premium -18°C)
 - **Dépôt GitHub :** Projet complet Backend + Frontend React intégré
@@ -317,7 +317,7 @@ npm run seed
 ```
 
 **Comptes de test préconfigurés :**
-- Administrateur : `ranyme.kellakh@ensta.dz` / `Password123!`
+- Administrateur : `admin@fruico.dz` / `admin`
 - Client : `client@fruico.dz` / `Password123!`
 
 ---

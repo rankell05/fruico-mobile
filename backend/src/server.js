@@ -91,7 +91,7 @@ app.get('/', (req, res) => {
     project: 'Fruico E-Commerce REST API',
     institution: 'Higher National School of Advanced Technologies (ENSTA)',
     course: 'WAMD - TD-TP 3',
-    author: 'KELLAKH Ranyme',
+    author: 'Fruico Team',
     status: 'Running',
     version: '1.0.0',
     documentation: {

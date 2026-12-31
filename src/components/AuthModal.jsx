@@ -237,7 +237,7 @@ export default function AuthModal({ isOpen, onClose, currentUser, onAuthSuccess,
                       type="text"
                       name="name"
                       required
-                      placeholder="Ex: Ranyme Kellakh"
+                      placeholder="Ex: Sara Benali"
                       value={formData.name}
                       onChange={handleChange}
                       style={{

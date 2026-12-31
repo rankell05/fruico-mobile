@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
+  Image,
   FlatList,
   TouchableOpacity,
   Modal,
@@ -10,22 +11,46 @@ import {
   StyleSheet,
   Alert,
   ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, RADIUS, SPACING } from '../theme/theme';
+import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme/theme';
 import { CATEGORIES, formatDZD } from '../constants/catalog';
-import { AVAILABLE_IMAGE_OPTIONS } from '../utils/productImages';
-import { productAPI } from '../api/services';
+import { resolveProductImage } from '../utils/productImages';
+import { productAPI, orderAPI, authAPI } from '../api/services';
 import { fetchProducts } from '../store/productsSlice';
 
 const ADMIN_CATEGORIES = CATEGORIES.filter((c) => c.id !== 'all');
+const ORDER_STATUSES = [
+  'En attente',
+  'Confirmée',
+  'En cours de livraison',
+  'Livrée',
+  'Annulée',
+];
+
+const DASHBOARD_TABS = [
+  { id: 'overview', label: 'Aperçu', icon: 'stats-chart' },
+  { id: 'products', label: 'Produits', icon: 'cube' },
+  { id: 'orders', label: 'Commandes', icon: 'bag-handle' },
+  { id: 'users', label: 'Clients', icon: 'people' },
+];
 
 export default function AdminProductsScreen() {
   const dispatch = useDispatch();
   const products = useSelector((state) => state.products.items);
 
+  const [activeTab, setActiveTab] = useState('overview');
+  const [orders, setOrders] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [loadingData, setLoadingData] = useState(false);
+  const [updatingOrderId, setUpdatingOrderId] = useState(null);
+
+  const [productSearch, setProductSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -36,7 +61,56 @@ export default function AdminProductsScreen() {
   const [price, setPrice] = useState('850');
   const [stock, setStock] = useState('25');
   const [imageUrl, setImageUrl] = useState('');
+  const [pickingImage, setPickingImage] = useState(false);
   const [description, setDescription] = useState('');
+
+  const loadAdminData = useCallback(async () => {
+    setLoadingData(true);
+    try {
+      const [ordersRes, usersRes] = await Promise.all([
+        orderAPI.getAll().catch(() => []),
+        authAPI.getUsers().catch(() => []),
+      ]);
+      if (Array.isArray(ordersRes)) setOrders(ordersRes);
+      if (Array.isArray(usersRes)) setUsers(usersRes);
+      dispatch(fetchProducts({ silentRefresh: true }));
+    } finally {
+      setLoadingData(false);
+    }
+  }, [dispatch]);
+
+  useEffect(() => {
+    loadAdminData();
+  }, [loadAdminData]);
+
+  const kpis = useMemo(() => {
+    const totalRevenue = orders.reduce(
+      (sum, o) => sum + (Number(o.totalAmount) || 0),
+      0
+    );
+    const pendingCount = orders.filter((o) => o.status === 'En attente').length;
+    const lowStockItems = products.filter(
+      (p) => Number(p.stock ?? p.stockCount ?? 0) < 20
+    );
+    return {
+      totalRevenue,
+      totalOrders: orders.length,
+      pendingCount,
+      totalProducts: products.length,
+      lowStockItems,
+      totalUsers: users.length,
+    };
+  }, [orders, products, users]);
+
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(
+      (p) =>
+        (p.name || '').toLowerCase().includes(q) ||
+        (p.categoryName || p.category || '').toLowerCase().includes(q)
+    );
+  }, [products, productSearch]);
 
   const openCreate = () => {
     setEditing(null);
@@ -60,6 +134,64 @@ export default function AdminProductsScreen() {
     setDescription(item.description || '');
     setFormError('');
     setModalOpen(true);
+  };
+
+  const handlePickImageFromDevice = async () => {
+    setFormError('');
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setFormError(
+          "Permission d'accès aux photos refusée. Autorisez l'accès dans les paramètres."
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (result.canceled || !result.assets || result.assets.length === 0) {
+        return;
+      }
+
+      setPickingImage(true);
+      const asset = result.assets[0];
+
+      // Resize & compress so base64 fits cleanly inside Express's default 100KB JSON body limit
+      const ctx = ImageManipulator.manipulate(asset.uri);
+      ctx.resize({ width: 420 });
+      const rendered = await ctx.renderAsync();
+      let saved = await rendered.saveAsync({
+        compress: 0.6,
+        format: SaveFormat.JPEG,
+        base64: true,
+      });
+
+      if (saved.base64 && saved.base64.length > 85000) {
+        const smallCtx = ImageManipulator.manipulate(asset.uri);
+        smallCtx.resize({ width: 280 });
+        const smallRendered = await smallCtx.renderAsync();
+        saved = await smallRendered.saveAsync({
+          compress: 0.4,
+          format: SaveFormat.JPEG,
+          base64: true,
+        });
+      }
+
+      if (saved.base64) {
+        setImageUrl(`data:image/jpeg;base64,${saved.base64}`);
+      } else {
+        setImageUrl(saved.uri || asset.uri);
+      }
+    } catch (err) {
+      setFormError(err.message || "Impossible d'importer l'image.");
+    } finally {
+      setPickingImage(false);
+    }
   };
 
   const handleSave = async () => {
@@ -89,7 +221,7 @@ export default function AdminProductsScreen() {
       setModalOpen(false);
       dispatch(fetchProducts());
     } catch (err) {
-      setFormError(err.message || 'Erreur lors de la sauvegarde (JWT requis).');
+      setFormError(err.message || 'Erreur lors de la sauvegarde.');
     } finally {
       setSaving(false);
     }
@@ -117,42 +249,278 @@ export default function AdminProductsScreen() {
     );
   };
 
+  const handleChangeOrderStatus = async (order, nextStatus) => {
+    const orderId = order._id || order.orderRef;
+    setUpdatingOrderId(orderId);
+    try {
+      await orderAPI.updateStatus(orderId, nextStatus);
+      setOrders((prev) =>
+        prev.map((o) =>
+          (o._id || o.orderRef) === orderId ? { ...o, status: nextStatus } : o
+        )
+      );
+    } catch (err) {
+      Alert.alert('Erreur', err.message || 'Impossible de mettre à jour le statut.');
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-      <View style={styles.topBar}>
-        <Text style={styles.countText}>{products.length} produits en base</Text>
-        <TouchableOpacity style={styles.addBtn} onPress={openCreate}>
-          <Ionicons name="add" size={18} color={COLORS.white} />
-          <Text style={styles.addBtnText}>Nouveau</Text>
-        </TouchableOpacity>
+      {/* Sub-Tabs Navigation */}
+      <View style={styles.tabBar}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabScroll}
+        >
+          {DASHBOARD_TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <TouchableOpacity
+                key={tab.id}
+                style={[styles.tabPill, active && styles.tabPillActive]}
+                onPress={() => setActiveTab(tab.id)}
+              >
+                <Ionicons
+                  name={tab.icon}
+                  size={15}
+                  color={active ? COLORS.white : COLORS.textBody}
+                />
+                <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
-      <FlatList
-        data={products}
-        keyExtractor={(item) => String(item.id || item._id)}
-        contentContainerStyle={styles.list}
-        renderItem={({ item }) => (
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.title} numberOfLines={1}>
-                {item.name}
-              </Text>
-              <Text style={styles.meta}>
-                {formatDZD(item.price)} · Stock : {item.stock ?? item.stockCount ?? 0}
-              </Text>
+      {/* TAB 1: OVERVIEW */}
+      {activeTab === 'overview' && (
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={loadingData}
+              onRefresh={loadAdminData}
+              colors={[COLORS.royal]}
+            />
+          }
+        >
+          <View style={styles.kpiGrid}>
+            <View style={styles.kpiCard}>
+              <Text style={styles.kpiLabel}>Chiffre d'affaires</Text>
+              <Text style={styles.kpiValue}>{formatDZD(kpis.totalRevenue)}</Text>
             </View>
-            <View style={styles.actions}>
-              <TouchableOpacity style={styles.iconBtn} onPress={() => openEdit(item)}>
-                <Ionicons name="create-outline" size={18} color={COLORS.royal} />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.iconBtn} onPress={() => handleDelete(item)}>
-                <Ionicons name="trash-outline" size={18} color={COLORS.red} />
-              </TouchableOpacity>
+            <View style={styles.kpiCard}>
+              <Text style={styles.kpiLabel}>Commandes</Text>
+              <Text style={styles.kpiValue}>{kpis.totalOrders}</Text>
+              <Text style={styles.kpiHint}>{kpis.pendingCount} en attente</Text>
+            </View>
+            <View style={styles.kpiCard}>
+              <Text style={styles.kpiLabel}>Produits actifs</Text>
+              <Text style={styles.kpiValue}>{kpis.totalProducts}</Text>
+            </View>
+            <View style={styles.kpiCard}>
+              <Text style={styles.kpiLabel}>Utilisateurs</Text>
+              <Text style={styles.kpiValue}>{kpis.totalUsers}</Text>
             </View>
           </View>
-        )}
-      />
 
+          <View style={styles.alertCard}>
+            <View style={styles.alertHeader}>
+              <Ionicons name="warning" size={18} color={COLORS.amber} />
+              <Text style={styles.alertTitle}>
+                Alertes stock faible ({kpis.lowStockItems.length})
+              </Text>
+            </View>
+            {kpis.lowStockItems.length === 0 ? (
+              <Text style={styles.emptySubText}>
+                Tous les produits ont un stock suffisant.
+              </Text>
+            ) : (
+              kpis.lowStockItems.map((p) => (
+                <View key={String(p.id || p._id)} style={styles.alertRow}>
+                  <Text style={styles.alertName} numberOfLines={1}>
+                    {p.name}
+                  </Text>
+                  <Text style={styles.alertQty}>
+                    {p.stock ?? p.stockCount ?? 0} restants
+                  </Text>
+                </View>
+              ))
+            )}
+          </View>
+        </ScrollView>
+      )}
+
+      {/* TAB 2: PRODUCTS */}
+      {activeTab === 'products' && (
+        <View style={styles.flex}>
+          <View style={styles.topBar}>
+            <View style={styles.searchBox}>
+              <Ionicons name="search" size={16} color={COLORS.textMuted} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Rechercher un produit..."
+                placeholderTextColor={COLORS.textLight}
+                value={productSearch}
+                onChangeText={setProductSearch}
+              />
+            </View>
+            <TouchableOpacity style={styles.addBtn} onPress={openCreate}>
+              <Ionicons name="add" size={18} color={COLORS.white} />
+              <Text style={styles.addBtnText}>Nouveau</Text>
+            </TouchableOpacity>
+          </View>
+
+          <FlatList
+            data={filteredProducts}
+            keyExtractor={(item) => String(item.id || item._id)}
+            contentContainerStyle={styles.list}
+            renderItem={({ item }) => (
+              <View style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.title} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  <Text style={styles.meta}>
+                    {formatDZD(item.price)} · Stock : {item.stock ?? item.stockCount ?? 0}
+                  </Text>
+                </View>
+                <View style={styles.actions}>
+                  <TouchableOpacity style={styles.iconBtn} onPress={() => openEdit(item)}>
+                    <Ionicons name="create-outline" size={18} color={COLORS.royal} />
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.iconBtn} onPress={() => handleDelete(item)}>
+                    <Ionicons name="trash-outline" size={18} color={COLORS.red} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+          />
+        </View>
+      )}
+
+      {/* TAB 3: ORDERS */}
+      {activeTab === 'orders' && (
+        <FlatList
+          data={orders}
+          keyExtractor={(item) => String(item._id || item.orderRef)}
+          contentContainerStyle={styles.list}
+          refreshControl={
+            <RefreshControl
+              refreshing={loadingData}
+              onRefresh={loadAdminData}
+              colors={[COLORS.royal]}
+            />
+          }
+          ListEmptyComponent={
+            <Text style={styles.emptyListText}>Aucune commande trouvée.</Text>
+          }
+          renderItem={({ item }) => {
+            const ordId = item._id || item.orderRef;
+            const isUpdating = updatingOrderId === ordId;
+            return (
+              <View style={styles.orderCard}>
+                <View style={styles.orderTop}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.orderRef}>{item.orderRef}</Text>
+                    <Text style={styles.meta}>
+                      {item.customer?.fullName} · {item.customer?.phone}
+                    </Text>
+                    <Text style={styles.meta}>
+                      {item.customer?.wilayaName} — {item.customer?.address}
+                    </Text>
+                  </View>
+                  <Text style={styles.orderAmount}>{formatDZD(item.totalAmount)}</Text>
+                </View>
+
+                <Text style={styles.statusHeader}>
+                  Statut {isUpdating ? '(mise à jour...)' : ':'}
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.statusScroll}
+                >
+                  {ORDER_STATUSES.map((st) => {
+                    const active = item.status === st;
+                    return (
+                      <TouchableOpacity
+                        key={st}
+                        style={[styles.chip, styles.imageChip, active && styles.chipActive]}
+                        onPress={() => handleChangeOrderStatus(item, st)}
+                        disabled={isUpdating}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            active && styles.chipTextActive,
+                          ]}
+                        >
+                          {st}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            );
+          }}
+        />
+      )}
+
+      {/* TAB 4: USERS */}
+      {activeTab === 'users' && (
+        <FlatList
+          data={users}
+          keyExtractor={(item) => String(item._id || item.id || item.email)}
+          contentContainerStyle={styles.list}
+          refreshControl={
+            <RefreshControl
+              refreshing={loadingData}
+              onRefresh={loadAdminData}
+              colors={[COLORS.royal]}
+            />
+          }
+          ListEmptyComponent={
+            <Text style={styles.emptyListText}>Aucun utilisateur trouvé.</Text>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.row}>
+              <View style={styles.userAvatar}>
+                <Text style={styles.userAvatarText}>
+                  {item.name ? item.name[0].toUpperCase() : 'U'}
+                </Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.title}>{item.name}</Text>
+                <Text style={styles.meta}>{item.email}</Text>
+              </View>
+              <View
+                style={[
+                  styles.roleBadge,
+                  item.role === 'admin' && styles.roleBadgeAdmin,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.roleBadgeText,
+                    item.role === 'admin' && styles.roleBadgeTextAdmin,
+                  ]}
+                >
+                  {item.role || 'customer'}
+                </Text>
+              </View>
+            </View>
+          )}
+        />
+      )}
+
+      {/* Product Create/Edit Modal */}
       <Modal visible={modalOpen} transparent animationType="slide">
         <View style={styles.overlay}>
           <View style={styles.sheet}>
@@ -165,7 +533,10 @@ export default function AdminProductsScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
               {formError ? <Text style={styles.errText}>{formError}</Text> : null}
 
               <Text style={styles.label}>Nom du produit</Text>
@@ -208,40 +579,43 @@ export default function AdminProductsScreen() {
               />
 
               <Text style={styles.label}>Photo du produit</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.imagePickerScroll}
-              >
-                {AVAILABLE_IMAGE_OPTIONS.map((opt) => (
+              <View style={styles.imagePickerBox}>
+                {resolveProductImage(imageUrl) ? (
+                  <Image
+                    source={resolveProductImage(imageUrl)}
+                    style={styles.previewImage}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={[styles.previewImage, styles.previewPlaceholder]}>
+                    <Ionicons name="image-outline" size={28} color={COLORS.textMuted} />
+                    <Text style={styles.previewPlaceholderText}>Aucune photo</Text>
+                  </View>
+                )}
+
+                <View style={styles.imagePickerActions}>
                   <TouchableOpacity
-                    key={opt.value}
-                    style={[
-                      styles.chip,
-                      styles.imageChip,
-                      imageUrl === opt.value && styles.chipActive,
-                    ]}
-                    onPress={() => setImageUrl(opt.value)}
+                    style={styles.importBtn}
+                    onPress={handlePickImageFromDevice}
+                    disabled={pickingImage}
+                    activeOpacity={0.85}
                   >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        imageUrl === opt.value && styles.chipTextActive,
-                      ]}
-                    >
-                      {opt.label}
-                    </Text>
+                    {pickingImage ? (
+                      <ActivityIndicator size="small" color={COLORS.white} />
+                    ) : (
+                      <>
+                        <Ionicons name="cloud-upload-outline" size={18} color={COLORS.white} />
+                        <Text style={styles.importBtnText}>
+                          {imageUrl ? 'Changer la photo' : "Importer depuis l'appareil"}
+                        </Text>
+                      </>
+                    )}
                   </TouchableOpacity>
-                ))}
-              </ScrollView>
-              <TextInput
-                style={styles.input}
-                placeholder="/images/products/... ou https://..."
-                placeholderTextColor={COLORS.textLight}
-                value={imageUrl}
-                onChangeText={setImageUrl}
-                autoCapitalize="none"
-              />
+                  <Text style={styles.importHint}>
+                    Sélectionnez une image depuis votre galerie.
+                  </Text>
+                </View>
+              </View>
 
               <Text style={styles.label}>Description</Text>
               <TextInput
@@ -259,7 +633,7 @@ export default function AdminProductsScreen() {
                 {saving ? (
                   <ActivityIndicator color={COLORS.white} />
                 ) : (
-                  <Text style={styles.saveText}>Enregistrer (JWT Protégé)</Text>
+                  <Text style={styles.saveText}>Enregistrer</Text>
                 )}
               </TouchableOpacity>
             </ScrollView>
@@ -272,27 +646,120 @@ export default function AdminProductsScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: COLORS.iceUltra },
-  topBar: {
+  flex: { flex: 1 },
+  tabBar: {
+    backgroundColor: COLORS.white,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    paddingVertical: SPACING.sm,
+  },
+  tabScroll: {
+    paddingHorizontal: SPACING.lg,
+    gap: SPACING.sm,
+  },
+  tabPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.iceUltra,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  tabPillActive: {
+    backgroundColor: COLORS.royal,
+    borderColor: COLORS.royal,
+  },
+  tabText: { fontSize: 13, fontWeight: '700', color: COLORS.textBody },
+  tabTextActive: { color: COLORS.white },
+  scrollContent: {
+    padding: SPACING.lg,
+    paddingBottom: 28,
+  },
+  kpiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+    marginBottom: SPACING.md,
+  },
+  kpiCard: {
+    width: '48.5%',
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.md,
+    ...SHADOWS.card,
+  },
+  kpiLabel: { fontSize: 12, color: COLORS.textMuted, fontWeight: '600' },
+  kpiValue: { fontSize: 19, fontWeight: '900', color: COLORS.royal, marginTop: 4 },
+  kpiHint: { fontSize: 11.5, color: COLORS.amber, fontWeight: '700', marginTop: 2 },
+  alertCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.lg,
+  },
+  alertHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: SPACING.sm,
+  },
+  alertTitle: { fontSize: 15, fontWeight: '800', color: COLORS.textDark },
+  alertRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.iceLight,
+    gap: 8,
+  },
+  alertName: { flex: 1, fontSize: 13, fontWeight: '600', color: COLORS.textBody },
+  alertQty: { fontSize: 12.5, fontWeight: '800', color: COLORS.red },
+  emptySubText: { fontSize: 13, color: COLORS.textMuted },
+  topBar: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: SPACING.sm,
     padding: SPACING.lg,
     backgroundColor: COLORS.white,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
-  countText: { fontSize: 14, fontWeight: '700', color: COLORS.textDark },
+  searchBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.iceUltra,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: SPACING.md,
+    height: 40,
+  },
+  searchInput: { flex: 1, fontSize: 13.5, color: COLORS.textDark },
   addBtn: {
     backgroundColor: COLORS.royal,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    height: 40,
     borderRadius: RADIUS.sm,
   },
   addBtnText: { color: COLORS.white, fontWeight: '700', fontSize: 13 },
   list: { padding: SPACING.lg },
+  emptyListText: {
+    textAlign: 'center',
+    color: COLORS.textMuted,
+    marginTop: 32,
+    fontSize: 14,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -302,11 +769,53 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
     marginBottom: SPACING.sm,
+    gap: 10,
   },
   title: { fontSize: 14, fontWeight: '700', color: COLORS.textDark },
   meta: { fontSize: 12.5, color: COLORS.textMuted, marginTop: 2 },
   actions: { flexDirection: 'row', gap: 10 },
   iconBtn: { padding: 6 },
+  orderCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+  },
+  orderTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: SPACING.sm,
+  },
+  orderRef: { fontSize: 14.5, fontWeight: '800', color: COLORS.textDark },
+  orderAmount: { fontSize: 15, fontWeight: '900', color: COLORS.royal },
+  statusHeader: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textBody,
+    marginBottom: 6,
+  },
+  statusScroll: { flexDirection: 'row' },
+  userAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: COLORS.iceLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  userAvatarText: { fontSize: 15, fontWeight: '800', color: COLORS.royal },
+  roleBadge: {
+    backgroundColor: COLORS.iceLight,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+  },
+  roleBadgeAdmin: { backgroundColor: COLORS.royal },
+  roleBadgeText: { fontSize: 11.5, fontWeight: '700', color: COLORS.royal },
+  roleBadgeTextAdmin: { color: COLORS.white },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(9,21,64,0.5)',
@@ -342,8 +851,54 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
   },
-  imagePickerScroll: {
-    marginBottom: 8,
+  imagePickerBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    backgroundColor: COLORS.iceUltra,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.sm,
+    padding: SPACING.sm + 2,
+  },
+  previewImage: {
+    width: 82,
+    height: 82,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.iceLight,
+  },
+  previewPlaceholder: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 4,
+  },
+  previewPlaceholderText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+  },
+  imagePickerActions: {
+    flex: 1,
+    gap: 6,
+  },
+  importBtn: {
+    backgroundColor: COLORS.royal,
+    borderRadius: RADIUS.sm,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  importBtnText: {
+    color: COLORS.white,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  importHint: {
+    fontSize: 11.5,
+    color: COLORS.textMuted,
   },
   chip: {
     paddingHorizontal: 10,

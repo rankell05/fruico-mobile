@@ -1,20 +1,29 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const CART_STORAGE_KEY = 'fruico_mobile_cart';
+const getCartStorageKey = (ownerId) =>
+  ownerId ? `fruico_mobile_cart_${ownerId}` : null;
 
-const persistCart = (items) => {
-  AsyncStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items)).catch(() => {});
+const persistCart = (ownerId, items) => {
+  const key = getCartStorageKey(ownerId);
+  if (!key) return;
+  AsyncStorage.setItem(key, JSON.stringify(items)).catch(() => {});
 };
 
-export const hydrateCart = createAsyncThunk('cart/hydrate', async () => {
-  const saved = await AsyncStorage.getItem(CART_STORAGE_KEY);
-  return saved ? JSON.parse(saved) : [];
+export const hydrateCart = createAsyncThunk('cart/hydrate', async (ownerId) => {
+  const key = getCartStorageKey(ownerId);
+  if (!key) return { ownerId: null, items: [] };
+  const saved = await AsyncStorage.getItem(key);
+  return {
+    ownerId,
+    items: saved ? JSON.parse(saved) : [],
+  };
 });
 
 const cartSlice = createSlice({
   name: 'cart',
   initialState: {
+    ownerId: null,
     items: [],
     promoCode: '',
     discountPercent: 0,
@@ -41,12 +50,12 @@ const cartSlice = createSlice({
           quantity,
         });
       }
-      persistCart(state.items);
+      persistCart(state.ownerId, state.items);
     },
     removeFromCart: (state, action) => {
       const productId = String(action.payload);
       state.items = state.items.filter((item) => item.id !== productId);
-      persistCart(state.items);
+      persistCart(state.ownerId, state.items);
     },
     updateQuantity: (state, action) => {
       const id = String(action.payload.id);
@@ -59,14 +68,24 @@ const cartSlice = createSlice({
           item.quantity = quantity;
         }
       }
-      persistCart(state.items);
+      persistCart(state.ownerId, state.items);
     },
     clearCart: (state) => {
       state.items = [];
       state.promoCode = '';
       state.discountPercent = 0;
       state.promoError = '';
-      AsyncStorage.removeItem(CART_STORAGE_KEY).catch(() => {});
+      const key = getCartStorageKey(state.ownerId);
+      if (key) {
+        AsyncStorage.removeItem(key).catch(() => {});
+      }
+    },
+    resetCartSession: (state) => {
+      state.ownerId = null;
+      state.items = [];
+      state.promoCode = '';
+      state.discountPercent = 0;
+      state.promoError = '';
     },
     applyPromoCode: (state, action) => {
       const code = String(action.payload || '').trim().toUpperCase();
@@ -90,9 +109,11 @@ const cartSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder.addCase(hydrateCart.fulfilled, (state, action) => {
-      if (Array.isArray(action.payload)) {
-        state.items = action.payload;
-      }
+      state.ownerId = action.payload.ownerId;
+      state.items = Array.isArray(action.payload.items) ? action.payload.items : [];
+      state.promoCode = '';
+      state.discountPercent = 0;
+      state.promoError = '';
     });
   },
 });
@@ -102,6 +123,7 @@ export const {
   removeFromCart,
   updateQuantity,
   clearCart,
+  resetCartSession,
   applyPromoCode,
   removePromoCode,
 } = cartSlice.actions;

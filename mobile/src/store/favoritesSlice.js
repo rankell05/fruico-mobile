@@ -1,16 +1,26 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const FAVORITES_STORAGE_KEY = 'fruico_mobile_favorites';
+const getFavoritesStorageKey = (ownerId) =>
+  ownerId ? `fruico_mobile_favorites_${ownerId}` : null;
 
-export const hydrateFavorites = createAsyncThunk('favorites/hydrate', async () => {
-  const saved = await AsyncStorage.getItem(FAVORITES_STORAGE_KEY);
-  return saved ? JSON.parse(saved) : [];
-});
+export const hydrateFavorites = createAsyncThunk(
+  'favorites/hydrate',
+  async (ownerId) => {
+    const key = getFavoritesStorageKey(ownerId);
+    if (!key) return { ownerId: null, items: [] };
+    const saved = await AsyncStorage.getItem(key);
+    return {
+      ownerId,
+      items: saved ? JSON.parse(saved).map(String) : [],
+    };
+  }
+);
 
 const favoritesSlice = createSlice({
   name: 'favorites',
   initialState: {
+    ownerId: null,
     items: [],
   },
   reducers: {
@@ -21,17 +31,23 @@ const favoritesSlice = createSlice({
       } else {
         state.items.push(id);
       }
-      AsyncStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(state.items)).catch(() => {});
+      const key = getFavoritesStorageKey(state.ownerId);
+      if (key) {
+        AsyncStorage.setItem(key, JSON.stringify(state.items)).catch(() => {});
+      }
+    },
+    resetFavoritesSession: (state) => {
+      state.ownerId = null;
+      state.items = [];
     },
   },
   extraReducers: (builder) => {
     builder.addCase(hydrateFavorites.fulfilled, (state, action) => {
-      if (Array.isArray(action.payload)) {
-        state.items = action.payload.map(String);
-      }
+      state.ownerId = action.payload.ownerId;
+      state.items = Array.isArray(action.payload.items) ? action.payload.items : [];
     });
   },
 });
 
-export const { toggleFavorite } = favoritesSlice.actions;
+export const { toggleFavorite, resetFavoritesSession } = favoritesSlice.actions;
 export default favoritesSlice.reducer;

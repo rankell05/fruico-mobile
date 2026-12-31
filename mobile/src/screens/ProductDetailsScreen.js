@@ -222,7 +222,9 @@ export default function ProductDetailsScreen({ route, navigation }) {
           {addedBanner && (
             <TouchableOpacity
               style={styles.addedBanner}
-              onPress={() => navigation.navigate('PanierTab')}
+              onPress={() =>
+                navigation.navigate('MainTabs', { screen: 'PanierTab' })
+              }
             >
               <Ionicons name="checkmark-circle" size={18} color={COLORS.white} />
               <Text style={styles.addedBannerText}>
