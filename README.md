@@ -2,10 +2,10 @@
 ## TD - TP 3 : Build an E-Commerce Backend with Node.js, Express.js, MongoDB, JWT, OAuth2 & Rate Limiting
 
 > **École Nationale Supérieure des Technologies Avancées (ENSTA)**  
-> **Spécialité :** SS / IA — Premier Semestre 2026  
+> **Spécialité :** SS — Premier Semestre 2026  
 > **Module :** WAMD (*Web and Mobile Development*)  
 > **Enseignant :** Dr. S. SENHADJI  
-> **Étudiante :** `ENSTA WAMD Student`  
+> **Étudiante :** `KELLAKH Ranyme`  
 
 ---
 
